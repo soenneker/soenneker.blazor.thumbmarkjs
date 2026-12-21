@@ -50,14 +50,24 @@ function ensureThumbmark(elementId) {
     return instance;
 }
 
-async function getCachedResult(elementId) {
-    let data = results[elementId];
-    if (data)
-        return data;
+function getCachedResult(elementId) {
+    const cached = results[elementId];
+    if (cached)
+        return cached;
 
-    data = await ensureThumbmark(elementId).get();
-    results[elementId] = data;
-    return data;
+    // Concurrent get and getData calls share one operation. A reset invalidates its cache slot.
+    const pending = Promise.resolve(ensureThumbmark(elementId).get()).then(data => {
+        if (results[elementId] === pending)
+            results[elementId] = data;
+        return data;
+    }, error => {
+        if (results[elementId] === pending)
+            delete results[elementId];
+        throw error;
+    });
+
+    results[elementId] = pending;
+    return pending;
 }
 
 function clearResult(elementId) {
